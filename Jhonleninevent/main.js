@@ -48,6 +48,7 @@ const galleries = [...document.querySelectorAll('.marquee')].map(viewport => {
   measure();
   viewport.addEventListener('dragstart', event => event.preventDefault());
   viewport.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') return;
     if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
     state.pointer = event.pointerId;
     state.startX = state.lastX = event.clientX;
@@ -83,7 +84,7 @@ const galleries = [...document.querySelectorAll('.marquee')].map(viewport => {
   viewport.addEventListener('pointercancel', release);
   viewport.addEventListener('lostpointercapture', release);
   viewport.addEventListener('click', event => {
-    if (performance.now() < state.suppressUntil && event.detail !== 0) {
+    if (performance.now() < state.suppressUntil) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -94,6 +95,47 @@ const galleries = [...document.querySelectorAll('.marquee')].map(viewport => {
     state.offset += event.key === 'ArrowRight' ? 240 : -240;
     wrap();
   });
+  // Handle native touch events explicitly, including iOS and Android browsers.
+  let touchId = null;
+  const finishTouch = () => {
+    if (state.dragging) state.suppressUntil = performance.now() + 500;
+    touchId = null;
+    state.pointer = null;
+    state.dragging = false;
+    viewport.classList.remove('is-dragging');
+  };
+  viewport.addEventListener('touchstart', event => {
+    if (event.touches.length !== 1) { finishTouch(); return; }
+    const touch = event.touches[0];
+    touchId = touch.identifier;
+    state.pointer = 'touch';
+    state.startX = state.lastX = touch.clientX;
+    state.startY = touch.clientY;
+    state.dragging = false;
+    state.suppressUntil = 0;
+  }, {passive: true});
+  viewport.addEventListener('touchmove', event => {
+    if (touchId === null) return;
+    if (event.touches.length !== 1) { finishTouch(); return; }
+    const touch = [...event.touches].find(item => item.identifier === touchId);
+    if (!touch) return;
+    const dx = touch.clientX - state.startX;
+    const dy = touch.clientY - state.startY;
+    if (!state.dragging) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+      if (Math.abs(dy) > Math.abs(dx)) { finishTouch(); return; }
+      state.dragging = true;
+      viewport.classList.add('is-dragging');
+    }
+    if (event.cancelable) event.preventDefault();
+    state.offset -= touch.clientX - state.lastX;
+    state.lastX = touch.clientX;
+    wrap();
+  }, {passive: false});
+  viewport.addEventListener('touchend', event => {
+    if (touchId !== null && ![...event.touches].some(t => t.identifier === touchId)) finishTouch();
+  }, {passive: true});
+  viewport.addEventListener('touchcancel', finishTouch, {passive: true});
   state.wrap = wrap;
   return state;
 });
