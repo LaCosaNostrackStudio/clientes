@@ -21,3 +21,102 @@ const videoModal=document.querySelector('#video-modal'),player=videoModal.queryS
 document.querySelectorAll('.video-thumb').forEach(button=>button.addEventListener('click',()=>{videoTrigger=button;player.src=button.dataset.video;videoModal.showModal();document.body.classList.add('modal-open');player.play().catch(()=>{});}));
 videoModal.querySelector('.video-close').onclick=()=>videoModal.close();videoModal.addEventListener('click',e=>{if(e.target===videoModal)videoModal.close()});videoModal.addEventListener('close',()=>{player.pause();player.removeAttribute('src');player.load();document.body.classList.remove('modal-open');videoTrigger?.focus({preventScroll:true});});
 if(!reduced.matches&&matchMedia('(pointer:fine)').matches){let queued=false,x=50,y=50;document.querySelector('.hero').addEventListener('pointermove',e=>{const r=e.currentTarget.getBoundingClientRect();x=(e.clientX-r.left)/r.width*100;y=(e.clientY-r.top)/r.height*100;if(!queued){queued=true;requestAnimationFrame(()=>{document.querySelector('.hero').style.setProperty('--mx',x+'%');document.querySelector('.hero').style.setProperty('--my',y+'%');queued=false})}});}
+
+// Move both galleries independently of hover/focus so closing a photo never
+// leaves a gallery paused. Pointer gestures preserve vertical page scrolling.
+const carouselStyle = document.createElement('style');
+carouselStyle.textContent = `
+.marquee { touch-action: pan-y pinch-zoom; cursor: grab; }
+.marquee.is-dragging { cursor: grabbing; }
+.marquee .ribbon { animation: none !important; }
+.marquee .photo, .marquee .photo img { user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+`;
+document.head.append(carouselStyle);
+const galleries = [...document.querySelectorAll('.marquee')].map(viewport => {
+  const ribbon = viewport.querySelector('.ribbon');
+  const state = {viewport, ribbon, offset: 0, lap: 0, pointer: null, dragging: false, startX: 0, startY: 0, lastX: 0, suppressUntil: 0};
+  const wrap = () => {
+    if (state.lap > 0) state.offset = ((state.offset % state.lap) + state.lap) % state.lap;
+    ribbon.style.transform = `translate3d(${-state.offset}px,0,0)`;
+  };
+  const measure = () => {
+    const groups = ribbon.querySelectorAll('.photo-group');
+    if (groups.length > 1) state.lap = groups[1].offsetLeft - groups[0].offsetLeft;
+    wrap();
+  };
+  new ResizeObserver(measure).observe(ribbon);
+  measure();
+  viewport.addEventListener('dragstart', event => event.preventDefault());
+  viewport.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    state.pointer = event.pointerId;
+    state.startX = state.lastX = event.clientX;
+    state.startY = event.clientY;
+    state.dragging = false;
+    state.suppressUntil = 0;
+  });
+  viewport.addEventListener('pointermove', event => {
+    if (event.pointerId !== state.pointer) return;
+    const dx = event.clientX - state.startX;
+    const dy = event.clientY - state.startY;
+    if (!state.dragging) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) { state.pointer = null; return; }
+      state.dragging = true;
+      viewport.classList.add('is-dragging');
+      viewport.setPointerCapture(event.pointerId);
+    }
+    if (event.cancelable) event.preventDefault();
+    state.offset -= event.clientX - state.lastX;
+    state.lastX = event.clientX;
+    wrap();
+  }, {passive: false});
+  const release = event => {
+    if (event.pointerId !== state.pointer) return;
+    if (state.dragging) state.suppressUntil = performance.now() + 400;
+    state.pointer = null;
+    state.dragging = false;
+    viewport.classList.remove('is-dragging');
+    if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
+  };
+  window.addEventListener('pointerup', release);
+  viewport.addEventListener('pointercancel', release);
+  viewport.addEventListener('lostpointercapture', release);
+  viewport.addEventListener('click', event => {
+    if (performance.now() < state.suppressUntil && event.detail !== 0) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  viewport.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    state.offset += event.key === 'ArrowRight' ? 240 : -240;
+    wrap();
+  });
+  state.wrap = wrap;
+  return state;
+});
+let galleryTime;
+function animateGalleries(time) {
+  const elapsed = galleryTime === undefined ? 0 : Math.min(time - galleryTime, 40);
+  galleryTime = time;
+  if (!paused && !modal.open && !document.hidden) {
+    for (const state of galleries) {
+      if (state.pointer !== null || !state.lap) continue;
+      const duration = state.ribbon.classList.contains('reverse') ? 72000 : 65000;
+      const direction = state.ribbon.classList.contains('reverse') ? -1 : 1;
+      state.offset += direction * state.lap * elapsed / duration;
+      state.wrap();
+    }
+  }
+  requestAnimationFrame(animateGalleries);
+}
+requestAnimationFrame(animateGalleries);
+window.addEventListener('blur', () => {
+  for (const state of galleries) {
+    state.pointer = null;
+    state.dragging = false;
+    state.viewport.classList.remove('is-dragging');
+  }
+});
