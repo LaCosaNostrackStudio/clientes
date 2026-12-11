@@ -2,7 +2,7 @@ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElem
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const photos=[['decoracion.webp','Un jardín para celebrar'],['0.webp','Rosa y dorado'],['1.webp','Celebración de ballet'],['2.webp','Entre palmeras'],['3.webp','Elegancia en la mesa'],['4.webp','Detalles de celebración'],['5.webp','Ambientación floral'],['6.webp','Una mesa de cuento'],['7.webp','Flores y oro'],['8.webp','Jardín de mariposas'],['9.webp','Dulces y detalles']];
 const modal=document.querySelector('#lightbox');let lastPhoto;
-for(const row of document.querySelectorAll('.ribbon')){const order=row.dataset.row==='0'?photos.slice(0,6):photos.slice(6).concat([photos[0]]);for(let copy=0;copy<2;copy++){const group=document.createElement('div');group.className='photo-group';if(copy){group.setAttribute('aria-hidden','true');}for(const [src,title] of order){const b=document.createElement('button');b.className='photo';if(copy)b.tabIndex=-1;b.innerHTML=`<img loading="lazy" src="img/${src}" alt="${title}"><span>${title} <b>↗</b></span>`;b.onclick=()=>{lastPhoto=b;modal.querySelector('img').src='img/'+src;modal.querySelector('img').alt=title;modal.querySelector('p').textContent=title;modal.showModal();document.body.classList.add('modal-open');};group.append(b)}row.append(group)}}
+for(const row of document.querySelectorAll('.ribbon')){const order=row.dataset.row==='0'?photos.slice(0,6):photos.slice(6).concat([photos[0]]);for(let copy=0;copy<2;copy++){const group=document.createElement('div');group.className='photo-group';if(copy){group.setAttribute('aria-hidden','true');}for(const [src,title] of order){const b=document.createElement('button');b.className='photo';if(copy)b.tabIndex=-1;b.innerHTML=`<img loading="lazy" src="img/${src}" alt="${title}"><span>${title} <b>↗</b></span>`;b.onclick=()=>{lastPhoto=b;modal.querySelector('img').src='img/'+src;modal.querySelector('img').alt=title;modal.querySelector('p').textContent=title;openMediaModal(modal);document.body.classList.add('modal-open');};group.append(b)}row.append(group)}}
 function closePhoto(){modal.close();}modal.querySelector('button').onclick=closePhoto;modal.onclick=e=>{if(e.target===modal)closePhoto()};modal.addEventListener('close',()=>{document.body.classList.remove('modal-open');lastPhoto?.focus({preventScroll:true})});
 let paused=reduced.matches;const pause=document.querySelector('#pause');function setPause(){document.querySelectorAll('.ribbon').forEach(r=>r.classList.toggle('paused',paused));pause.textContent=paused?'Reproducir carruseles':'Pausar carruseles';pause.setAttribute('aria-pressed',String(paused));}pause.onclick=()=>{paused=!paused;setPause()};setPause();
 const observer=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){e.target.classList.add('visible');observer.unobserve(e.target)}},{threshold:.1});document.querySelectorAll('.reveal').forEach(s=>observer.observe(s));
@@ -18,7 +18,7 @@ for(let n=0;n<40;n++) {
 
 // A single player loads media only after the visitor chooses a thumbnail.
 const videoModal=document.querySelector('#video-modal'),player=videoModal.querySelector('video');let videoTrigger;
-document.querySelectorAll('.video-thumb').forEach(button=>button.addEventListener('click',()=>{videoTrigger=button;player.src=button.dataset.video;videoModal.showModal();document.body.classList.add('modal-open');player.play().catch(()=>{});}));
+document.querySelectorAll('.video-thumb').forEach(button=>button.addEventListener('click',()=>{videoTrigger=button;player.src=button.dataset.video;openMediaModal(videoModal);document.body.classList.add('modal-open');player.play().catch(()=>{});}));
 videoModal.querySelector('.video-close').onclick=()=>videoModal.close();videoModal.addEventListener('click',e=>{if(e.target===videoModal)videoModal.close()});videoModal.addEventListener('close',()=>{player.pause();player.removeAttribute('src');player.load();document.body.classList.remove('modal-open');videoTrigger?.focus({preventScroll:true});});
 if(!reduced.matches&&matchMedia('(pointer:fine)').matches){let queued=false,x=50,y=50;document.querySelector('.hero').addEventListener('pointermove',e=>{const r=e.currentTarget.getBoundingClientRect();x=(e.clientX-r.left)/r.width*100;y=(e.clientY-r.top)/r.height*100;if(!queued){queued=true;requestAnimationFrame(()=>{document.querySelector('.hero').style.setProperty('--mx',x+'%');document.querySelector('.hero').style.setProperty('--my',y+'%');queued=false})}});}
 
@@ -162,3 +162,95 @@ window.addEventListener('blur', () => {
     state.viewport.classList.remove('is-dragging');
   }
 });
+
+// Keep media inside the visible viewport and freeze the underlying document.
+const mediaStyles = document.createElement('style');
+mediaStyles.textContent = `
+#lightbox, #video-modal {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: auto !important;
+  box-sizing: border-box !important;
+  width: calc(var(--media-vw, 100vw) - 24px) !important;
+  max-width: 1100px !important;
+  height: calc(var(--media-vh, 100dvh) - 24px) !important;
+  max-height: calc(var(--media-vh, 100dvh) - 24px) !important;
+  padding: 10px !important;
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+#lightbox[open], #video-modal[open] {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+#lightbox .close, #video-modal .close {
+  position: static !important;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  margin: 0 0 0 auto !important;
+}
+#lightbox img, #video-modal video {
+  display: block !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: 0 !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  object-fit: contain !important;
+  margin: 0 !important;
+}
+#lightbox p, #video-modal p {
+  flex: 0 0 auto;
+  max-width: 100% !important;
+  margin: 0 !important;
+  text-align: center;
+  line-height: 1.35;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+`;
+document.head.append(mediaStyles);
+let mediaPageState = null;
+function updateMediaViewport() {
+  const viewport = window.visualViewport;
+  document.documentElement.style.setProperty('--media-vh', (viewport ? viewport.height : window.innerHeight) + 'px');
+  document.documentElement.style.setProperty('--media-vw', (viewport ? viewport.width : window.innerWidth) + 'px');
+}
+function openMediaModal(dialog) {
+  if (!mediaPageState) {
+    mediaPageState = {
+      x: window.scrollX, y: window.scrollY,
+      bodyStyle: document.body.getAttribute('style'),
+      htmlStyle: document.documentElement.getAttribute('style')
+    };
+    Object.assign(document.body.style, {
+      position: 'fixed', top: -mediaPageState.y + 'px',
+      left: '0', right: '0', width: '100%', overflow: 'hidden'
+    });
+    document.documentElement.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
+  }
+  updateMediaViewport();
+  dialog.showModal();
+}
+function restoreMediaPage() {
+  if (document.querySelector('#lightbox[open], #video-modal[open]') || !mediaPageState) return;
+  const saved = mediaPageState;
+  mediaPageState = null;
+  if (saved.bodyStyle === null) document.body.removeAttribute('style');
+  else document.body.setAttribute('style', saved.bodyStyle);
+  if (saved.htmlStyle === null) document.documentElement.removeAttribute('style');
+  else document.documentElement.setAttribute('style', saved.htmlStyle);
+  const previousScroll = document.documentElement.style.scrollBehavior;
+  document.documentElement.style.scrollBehavior = 'auto';
+  window.scrollTo(saved.x, saved.y);
+  document.documentElement.style.scrollBehavior = previousScroll;
+}
+[modal, videoModal].forEach(dialog => dialog.addEventListener('close', restoreMediaPage));
+window.addEventListener('resize', updateMediaViewport);
+window.visualViewport?.addEventListener('resize', updateMediaViewport);
