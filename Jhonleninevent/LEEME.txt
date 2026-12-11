@@ -1,0 +1,7 @@
+JHON LENIN EVENT
+
+Sube index.html, style.css, main.js y las carpetas img y videos a la raíz de tu alojamiento. Conserva sus nombres y estructura.
+
+El formulario abre WhatsApp con los datos; el visitante confirma el envío. No requiere PHP. La fecha es una solicitud, no una reserva confirmada.
+
+Dominio y metadatos configurados para https://jhonleninevent.com/. La conexión del dominio y HTTPS se realizan en el proveedor de alojamiento.
